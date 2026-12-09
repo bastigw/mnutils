@@ -49,8 +49,3 @@ quartodoc:
         - plotting.spectra
         - utils.spectra
         - plotting.saving
-
-    - title: MATLAB Bridge
-      desc: MATLAB Engine setup and invocation.
-      contents:
-        - matlab.setup_matlab

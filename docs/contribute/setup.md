@@ -19,26 +19,15 @@ ensures perfectly isolated virtual environments.
 * **Add dependencies:** Do not use `pip install`. Instead, run `uv add <package_name>`. This
   automatically updates `pyproject.toml` and the lockfile.
 
-(setup-matlab)=
-### 2. MATLAB Engine for Python
-
-Some functions call into MATLAB. Install the `matlabengine` version matching your local MATLAB
-installation — see the [MATLAB Engine for Python PyPI page](https://pypi.org/project/matlabengine/#history)
-for the version table, then:
-
-```bash
-uv add "matlabengine==<version>"
-```
-
 (setup-ruff)=
-### 3. `ruff` (Linting & Formatting)
+### 2. `ruff` (Linting & Formatting)
 
 * **Format code:** Run `uv run ruff format .`
 * **Lint code:** Run `uv run ruff check .`
 * **Auto-fix issues:** Run `uv run ruff check . --fix`
 
 (setup-vscode)=
-### 4. VS Code Configuration
+### 3. VS Code Configuration
 
 Recommended extensions:
 

@@ -16,13 +16,17 @@ A collaborator sends you the FIDs of a series. You would like an `xr.DataArray` 
 `xmris`, without MATLAB, without GE's SDK and without installing the converter that wrote the
 file. NIfTI-MRS is the vendor-neutral container for exactly that, and
 [`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs) turns one into the same kind of
-array `series.fids` gives you. This page checks that claim twice: against the reference
-`nifti-mrs` library, and against what the `.mat` path produces for the same synthetic scan.
+array `series.fids` is built from. This is also how MNUtils loads raw FIDs: `series.fids` reads
+`SeriesN_raw_fids.nii.gz` from the series folder with this reader and nothing else (`mnutils.matlab`
+and the archive-decoding path were removed; a converter writes the file before MNUtils is
+involved, and a series without it fails loudly). This page checks the reader against the reference `nifti-mrs`
+library, then follows it into `series.fids`.
 
 | Function | What it does here |
 |---|---|
 | [`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs) | reads a NIfTI-MRS file into a time-domain `DataArray` |
-| [`MRSSeries`](#mnutils.GESeries.MRSSeries) | the `.mat` path we compare against |
+| [`MRSSeries`](#mnutils.GESeries.MRSSeries) | gives you `series.fids` and the `.mat` header values we compare against |
+| [`load_raw_fids()`](#mnutils.utils.data_loaders.load_raw_fids) | finds `SeriesN_raw_fids.nii.gz` and reads it |
 
 ```{code-cell} ipython3
 :tags: [remove-cell]
@@ -42,7 +46,7 @@ from mnutils.testing import build_fake_exam
 from mnutils.utils.nifti_mrs import read_nifti_mrs
 
 DATA_FOLDER = build_fake_exam("brain_mrs_mrsi_exam") / "data"
-nii_path = DATA_FOLDER / "ExamHeVo18anon" / "Series6" / "Series6_fids.nii.gz"
+nii_path = DATA_FOLDER / "ExamHeVo18anon" / "Series6" / "Series6_raw_fids.nii.gz"
 fids = read_nifti_mrs(nii_path)
 fids
 ```
@@ -90,21 +94,25 @@ np.testing.assert_allclose(fids.attrs["carrier_ppm"], lib.SpecFreqChemShift + li
 ```
 
 (nifti-mrs-reader-mat)=
-## 2. Does it agree with the `.mat` path?
+## 2. Is this what `series.fids` gives me?
 
-> **Is this the same array `series.fids` gives me?**
+> **I load series through `MRSSeries`. Does it go through this reader?**
 
-The fixture's NIfTI-MRS was written from the same simulated peaks as the synthetic `.mat` and
-raw-FID files, the way a converter would write them: un-chopped, conjugate stored. So the reader
-must reproduce `series.fids`, which un-chops and conjugates the GE raw array itself.
+Yes. The fixture's NIfTI-MRS was written from the same simulated peaks as the synthetic `.mat`,
+the way a converter would write it: un-chopped, conjugate stored. `series.fids` finds it by name
+and returns the reader's array, so there is no un-chopping or conjugating left on the MNUtils side.
 
 ```{code-cell} ipython3
+from mnutils.utils.data_loaders import load_raw_fids
+
 series = MRSSeries(DATA_FOLDER, 6)
+loaded, loaded_path = load_raw_fids(DATA_FOLDER, 6)
 np.testing.assert_array_equal(fids.values, series.fids.values)
-print(series.fids.dims, "==", fids.dims)
+print(loaded_path.name, series.fids.dims, "==", fids.dims)
 ```
 
-The ppm axis comes out of `xmris` from the reader's attributes. The `.mat` path builds its axis
+The header values still come from the `.mat`, so they are a second opinion on the file. The ppm
+axis comes out of `xmris` from the reader's attributes. The `.mat` path builds its axis
 with `np.linspace(-sw/2, sw/2, n)`, which includes both endpoints, while an FFT grid does not; the
 two agree at the start and drift apart by one bin at the far end.
 
@@ -118,7 +126,9 @@ print(f"max ppm difference {drift.max():.3f} (one bin = {bin_ppm:.3f})")
 ```{code-cell} ipython3
 :tags: [remove-cell]
 
-# STRICT TESTS: reader == .mat path (fids, ppm axis up to the linspace endpoint, header values)
+# STRICT TESTS: series.fids == reader (and load_raw_fids), ppm axis and header values agree with the .mat
+assert loaded_path.name == "Series6_raw_fids.nii.gz"
+np.testing.assert_array_equal(loaded.values, fids.values)
 np.testing.assert_array_equal(fids.values, series.fids.values, err_msg="fids")
 assert fids.dims == series.fids.dims
 np.testing.assert_allclose(fids["time"].values, series.fids["time"].values, err_msg="time")
@@ -188,8 +198,41 @@ assert mrsi.dims == _s8.fids.dims
 np.testing.assert_allclose(mrsi.values, _s8.fids.values, atol=1e-12)
 ```
 
+(nifti-mrs-reader-missing)=
+## 4. What if the series has no NIfTI-MRS file yet?
+
+> **I only have the scan archive. What does `series.fids` do?**
+
+It stops and names the file it wanted, because decoding an archive is the converter's job, not
+MNUtils's:
+
+```{code-cell} ipython3
+import shutil
+import tempfile
+from pathlib import Path
+
+work = Path(tempfile.mkdtemp())
+missing_data = work / "data"
+shutil.copytree(DATA_FOLDER, missing_data)
+missing_series_dir = missing_data / "ExamHeVo18anon" / "Series6"
+(missing_series_dir / "Series6_raw_fids.nii.gz").unlink()
+
+try:
+    MRSSeries(missing_data, 6).fids
+except FileNotFoundError as err:
+    missing = str(err)
+print(missing)
+```
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# STRICT TESTS: a missing file is named, with the conversion hint
+assert "Series6_raw_fids.nii.gz" in missing
+```
+
 (nifti-mrs-reader-fail)=
-## 4. What if the file is incomplete?
+## 6. What if the file is incomplete?
 
 A reader that guesses a spectrometer frequency would put every peak at the wrong ppm without a
 sound. So the two keys the standard requires are checked, and a missing one stops the load:
