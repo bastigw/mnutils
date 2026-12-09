@@ -1,4 +1,4 @@
-# Tutorial — one of the hands-on chapters (`docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`, `matlab/`)
+# Tutorial — one of the hands-on chapters (`docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`)
 
 The genre where **the documentation is the test suite.** Every page here is executed by
 `myst build --execute` (docs build), and once it carries a jupytext kernelspec it is also picked
@@ -9,7 +9,7 @@ but proves nothing is half done; a page that asserts but reads like a test file 
 
 ## Placement & naming
 
-- Category dirs: `basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`, `matlab/`.
+- Category dirs: `basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`.
 - Lowercase snake_case. The TOC controls display order, not filename prefixes.
 - `testonly_` prefix = executed by the test suite, never in the TOC, never rendered. Use for
   internal validation against ground-truth data (e.g. `tests/datasets/`).

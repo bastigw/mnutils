@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+### Changed (breaking)
 
-- Importing `mnutils.matlab` without `matlabengine` installed now raises an `ImportError` that says
-  the package is needed, that its version must match the local MATLAB install, and points at the
-  README, instead of a bare `No module named 'matlab'`
-  ([#20](https://github.com/bastigw/mnutils/issues/20)).
+- `mnutils.matlab` and the `matlabengine` requirement are removed. `series.fids` and
+  `load_raw_fids` now read `SeriesN_raw_fids.nii.gz` (NIfTI-MRS, via `read_nifti_mrs`) instead of
+  decoding a scan archive; `load_raw_fids` takes no `load_most_recent`/`force_override` and
+  returns an `xr.DataArray`. Convert raw archives once with `readarchive`.
+
+### Deprecated
+
+- Loading raw FIDs from a legacy `SeriesN_raw_fids.h5` cache emits a `DeprecationWarning` and is
+  removed after one release; convert to NIfTI-MRS instead.
 
 ## [1.3.0] - 2026-11-03
 
