@@ -47,7 +47,7 @@ uv add git+https://github.com/bastigw/mnutils.git
 ```
 
 Raw FIDs are read from NIfTI-MRS files. `mnutils.matlab` and the `matlabengine` requirement were
-removed: convert raw archives to NIfTI-MRS with `readarchive` first (see
+removed: convert raw archives to NIfTI-MRS before loading (see
 [Raw FIDs](#raw-fids-and-nifti-mrs) below).
 
 ## Usage
@@ -102,9 +102,8 @@ series. Need a raw `.mat` file's path directly instead of a loaded object?
 
 `series.fids` reads `SeriesN_raw_fids.nii.gz` from the series folder; it needs no MATLAB and no GE
 SDK. **Breaking change:** `mnutils.matlab` (and `load_raw_fids`'s archive-decoding path) was
-removed. Convert a raw `ScanArchive*.h5` once with `readarchive` (reconstructed `.mat` files with
-`raw2nii`) and keep the NIfTI-MRS file next to the series. A series without it fails with a
-`FileNotFoundError`; the old `SeriesN_raw_fids.h5` cache is no longer read.
+removed. Convert a raw `ScanArchive*.h5` to NIfTI-MRS once, with a converter of your choice, and keep the
+file next to the series. A series without it fails with a `FileNotFoundError`; the old `SeriesN_raw_fids.h5` cache is no longer read.
 
 ## Development
 

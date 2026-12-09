@@ -84,8 +84,8 @@ rather than auto-applying `ruff format .`.
 ## Gotchas
 
 - **Raw FIDs are NIfTI-MRS only.** `series.fids` reads `SeriesN_raw_fids.nii.gz`; there is no
-  MATLAB or archive-decoding path (`mnutils.matlab` was removed). Conversion happens upstream in
-  `readarchive`/`raw2nii`.
+  MATLAB or archive-decoding path (`mnutils.matlab` was removed). Converting a scan archive to NIfTI-MRS
+  happens before MNUtils is involved.
 - **`xmris[fitting]` pulls in pyAMARES.** MNUtils never reimplements fitting logic — the series
   classes call `xmris`'s `fit_amares` directly (there is no `mnutils.fitting` module); push
   algorithmic changes upstream to `xmris`.
