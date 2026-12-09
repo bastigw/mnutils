@@ -11,8 +11,8 @@ this, and nothing in it is vendor-neutral.
 
 :::{important}
 MNUtils loads NIfTI-MRS files and nothing else for raw FIDs: there is no MATLAB path and no
-dependency on the decoder. Conversion happens before MNUtils, with `readarchive` (raw archives)
-and `raw2nii` (reconstructed `.mat`), and the NIfTI-MRS file is what gets shared.
+archive decoder inside MNUtils. Conversion happens before MNUtils, and the NIfTI-MRS file is what
+gets shared. `series.fids` reads `SeriesN_raw_fids.nii.gz` from the series folder.
 :::
 
 (diary-readarchive-shape)=
@@ -20,34 +20,45 @@ and `raw2nii` (reconstructed `.mat`), and the NIfTI-MRS file is what gets shared
 
 ```{mermaid}
 flowchart LR
-    A["<span style='font-family:monospace'>ScanArchive*.h5</span>"] -->|"<span style='font-family:monospace'>readarchive</span>"| N["NIfTI-MRS<br>(raw FIDs)"]
-    M["<span style='font-family:monospace'>ScanArchive*.mat</span>"] -->|"<span style='font-family:monospace'>raw2nii</span>"| R["NIfTI-MRS<br>(reconstructed)"]
+    A["<span style='font-family:monospace'>ScanArchive*.h5</span>"] -->|"converter, outside MNUtils"| N["NIfTI-MRS<br>(raw FIDs)"]
     N --> L["MNUtils reader"]
-    R --> L
     L --> X["<span style='font-family:monospace'>xr.DataArray</span>"]
 ```
 
-The converters live in their own repositories and stay private for now. Un-chopping and
-conjugation move into the converter, because a vendor-neutral file cannot leave them to the
-reader. The reader is one module with no `GESeries` imports, so it can later move to `xmris`
-unchanged; it is built here first so its behaviour is tested against the existing `.mat` path.
+Decoding the archive moves out of MNUtils entirely. What stays is the reader,
+[`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs): one module with no `GESeries`
+imports, so it can later move to `xmris` unchanged. It is built here first so its behaviour is
+tested against `nifti-mrs` (FSL), the standard's reference library, and against the synthetic
+fixtures MNUtils already has.
+
+(diary-readarchive-conjugate)=
+### Who conjugates, and who un-chops
+
+The old path un-chopped and conjugated the GE array inside MNUtils. A vendor-neutral file cannot
+leave that to the reader, so the work is split by what the standard says. NIfTI-MRS stores the
+complex conjugate of the convention `xmris` uses, and the `nifti-mrs` library conjugates on
+read; `read_nifti_mrs()` does the same, once, and nothing else. The file holds the raw data
+un-chopped and unconjugated, so in memory `series.fids` is the same array as before (conjugate of
+the un-chopped raw data). There is no chop handling and no conjugate left in MNUtils on this path.
 
 | | Before | After |
 |---|---|---|
-| Decode a raw archive | MATLAB, `matlabengine`, Orchestra | `readarchive`, outside MNUtils |
-| `series.fids` reads | `SeriesN_raw_fids.h5` | NIfTI-MRS |
-| `mnutils.matlab` | public module | removed (breaking) |
+| Decode a raw archive | MATLAB, `matlabengine`, Orchestra | a converter, outside MNUtils |
+| `series.fids` reads | `SeriesN_raw_fids.h5` | `SeriesN_raw_fids.nii.gz` (NIfTI-MRS) |
+| Legacy `SeriesN_raw_fids.h5` | the only cache | no longer read |
+| No raw-FID file at all | MATLAB started | `FileNotFoundError` naming the expected file |
+| `mnutils.matlab`, `matlabengine` | public module, user-installed | removed (breaking) |
 
 :::{warning}
 This branch moves only the raw FIDs. A series' header and spectra still come from the reconstructed
-`ScanArchive*.mat`. Replacing that with `raw2nii` output is the same idea applied to the rest of
+`ScanArchive*.mat`. Replacing that with NIfTI-MRS is the same idea applied to the rest of
 `GESeries`, and the long-term aim is to base MNUtils on the NIfTI and NIfTI-MRS standards, not GE.
 :::
 
-:::{dropdown} Why not depend on `readarchive` and keep reading archives?
-The wheel is private and not on any index, so a declared dependency would break `uv lock` for
-everyone without access, and a plain install is removed again by `uv sync`. It would also leave
-MNUtils knowing GE's archive format. A file survives all of that.
+:::{dropdown} Why not keep decoding archives inside MNUtils?
+Any decoder would be a dependency MNUtils cannot declare: it is private and not on an index, so
+it would break `uv lock` for everyone without access, and a plain install is removed again by
+`uv sync`. It would also leave MNUtils knowing GE's archive format. A file survives all of that.
 :::
 
 :::{dropdown} Why not put the reader in `xmris` straight away?
@@ -55,16 +66,18 @@ It is the intended home. Building it here first lets it be checked against the `
 MNUtils's synthetic fixtures before anything is published upstream.
 :::
 
-:::{attention} Assumptions to verify
-- `readarchive` can write a complete file: it decodes about a dozen header fields today, not the
-  frequency, nucleus, spectral width and chop flag a NIfTI-MRS file needs. Briefs are in both
-  repositories.
-- `raw2nii` and `readarchive` agree on shared header keys for one series. MNUtils reads bandwidth
-  from `rdb_hdr.user0`, `raw2nii` from `rdb_hdr.spectral_width`; the gain fields and inversion time
-  also come from different header fields.
-- The reader's output matches `series.fids` on the synthetic fixtures, with `nifti-mrs` (FSL) as
-  the test oracle.
-- Existing `SeriesN_raw_fids.h5` caches keep working through a small `.h5` fallback for one
-  release.
-- Nobody imports `mnutils.matlab` for their own MATLAB calls.
+:::{dropdown} Why there is no fallback to the old `.h5` cache
+A fallback keeps the old maths alive in MNUtils and hides a missing conversion: results would
+come back, just from a path nobody tests any more. Failing with the expected file name is the
+cheaper mistake to make, and the fix (convert the series once) is the same either way. Converting
+is meant to be automatic outside MNUtils, so the error should be rare.
 :::
+
+:::{dropdown} What changed for callers
+`load_raw_fids` now takes `(DATA_FOLDER, series_id)` and returns `(xr.DataArray, Path)`;
+`load_most_recent` and `force_override` went with the archive decoding. `mnutils.matlab` is
+removed outright; anyone importing it for their own MATLAB calls has to bring their own
+`matlabengine`. This is a breaking change and is noted in the changelog and README.
+:::
+
+The reading side is described and tested in [Reading raw FIDs from a NIfTI-MRS file](#nifti-mrs-reader).
