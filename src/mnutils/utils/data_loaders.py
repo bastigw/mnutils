@@ -1,13 +1,12 @@
-import getpass
 from collections.abc import Sequence
-from datetime import datetime
 from pathlib import Path
 
 import h5py
-import numpy as np
+import xarray as xr
 from loguru import logger
 
 from . import file_helpers
+from .nifti_mrs import read_nifti_mrs
 
 #: The ``h`` header fields (``"struct/field"`` paths) MNUtils reads from a ``ScanArchive*.mat``.
 #: ``RawMRISeries`` header properties read 26 of these; ``spectral_width`` is the one extra field
@@ -217,13 +216,12 @@ def _set_nested(target: dict, path: str, value: object) -> None:
     target[leaf] = value
 
 
-def load_raw_fids(
-    DATA_FOLDER: Path | str,
-    series_id: int,
-    load_most_recent: bool = True,
-    force_override: bool = False,
-) -> tuple[np.ndarray, Path]:
-    """Load raw FIDs for a series, reading from a cached HDF5 file when available.
+def load_raw_fids(DATA_FOLDER: Path | str, series_id: int) -> tuple[xr.DataArray, Path]:
+    """Load the raw FIDs of one series from its ``SeriesN_raw_fids.nii.gz`` NIfTI-MRS file.
+
+    The file sits in the series folder next to the exam's other data and is written by a
+    converter (``readarchive``) before MNUtils is involved; see
+    [`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs) for what comes back.
 
     Parameters
     ----------
@@ -231,83 +229,25 @@ def load_raw_fids(
         Path to the exam's data folder.
     series_id : int
         Series number to load raw FIDs for.
-    load_most_recent : bool
-        If True, return the most recently created cached `*_raw_fids.h5` file
-        instead of re-reading the scan archive.
-    force_override : bool
-        If True, delete and regenerate an existing output HDF5 file rather than
-        returning its cached contents.
 
     Returns
     -------
-    tuple[np.ndarray, Path]
-        The complex raw FIDs array and the path to the HDF5 file it was
-        loaded from (or written to).
+    tuple[xr.DataArray, Path]
+        The complex raw FIDs and the path to the file they were read from.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the series has no ``SeriesN_raw_fids.nii.gz``.
     """
-    scan_archive_file = file_helpers.get_h5_data_from_series(DATA_FOLDER, series_id)
     series_folder = file_helpers.get_exam_folder(DATA_FOLDER) / f"Series{series_id}"
-
-    # Find if there is already an h5 file with raw fids
-    if load_most_recent:
-        existing_files = list(series_folder.glob(f"Series{series_id}_raw_fids.h5"))
-        if existing_files:
-            # Get the most recent file based on creation time
-            output_h5_file = max(existing_files, key=lambda f: f.stat().st_ctime)
-            logger.debug(f"Found existing raw FIDs file: {output_h5_file}. Loading data from it.")
-            with h5py.File(output_h5_file, "r") as hf:
-                data = np.array(hf["fids"])
-            return data, output_h5_file
-        else:
-            logger.debug(
-                f"No existing raw FIDs file found in {series_folder}. Will create a new one."
-            )
-
-    output_h5_file = series_folder / f"Series{series_id}_raw_fids.h5"
-
-    logger.debug(f"Loading raw FIDs from {scan_archive_file} into {output_h5_file}")
-
-    if output_h5_file.exists():
-        if not force_override:
-            logger.warning(f"Output file {output_h5_file} already exists. Returning data from it.")
-            with h5py.File(output_h5_file, "r") as hf:
-                data = np.array(hf["fids"])
-            return data, output_h5_file
-        else:
-            logger.warning(
-                f"Output file {output_h5_file} already exists. "
-                "Overriding as force_override is True."
-            )
-            output_h5_file.unlink()
-
-    from .. import matlab
-
-    matengine = matlab.connect_to_matlab()
-    matlab.setup_util_path(matengine)
-    matlab.add_matlablatest_path(matengine)
-    matengine.manage_paths("ORCHESTRASDK", True, nargout=0)
-    data = matengine.read_archive(str(scan_archive_file), 0, nargout=1)
-    matengine.quit()
-    logger.debug(
-        f"Raw data loaded from MATLAB engine, type: {type(data)}. Matlabengine session closed."
+    nii_path = series_folder / f"Series{series_id}_raw_fids.nii.gz"
+    if nii_path.exists():
+        return read_nifti_mrs(nii_path), nii_path
+    raise FileNotFoundError(
+        f"No raw FIDs for series {series_id}: expected {nii_path}. "
+        "Convert the scan archive to NIfTI-MRS with readarchive first."
     )
-    data = np.asarray(data)
-    # Validate data shape and type to be complex numpy array
-    if not isinstance(data, np.ndarray) or not np.iscomplexobj(data):
-        raise ValueError(f"Loaded data is not a complex numpy array. Got type: {type(data)}")
-
-    with h5py.File(output_h5_file, "w") as hf:
-        hf.create_dataset("fids", data=data)
-        hf.attrs["file_created_date"] = datetime.now().isoformat().replace("+00:00", "Z")
-        try:
-            hf.attrs["file_created_by"] = getpass.getuser()
-        except (OSError, KeyError):
-            hf.attrs["file_created_by"] = "unknown_user"
-
-    # Check if file exists
-    if not output_h5_file.exists():
-        raise FileNotFoundError(f"Output file {output_h5_file} was not created successfully.")
-
-    return data, output_h5_file
 
 
 def _loadmat(filename: str | Path, variable_names: Sequence[str] | None = None) -> dict:

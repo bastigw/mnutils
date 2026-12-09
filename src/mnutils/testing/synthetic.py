@@ -145,7 +145,7 @@ def _write_mrs_mat(
     fov_mm: float = 240.0,
     **header_kwargs,
 ) -> None:
-    """Write the `.mat` spectrum and, from the same simulated peaks, the raw FID `.h5` cache.
+    """Write the `.mat` spectrum and, from the same simulated peaks, the raw-FID NIfTI-MRS file.
 
     Every real MRS acquisition has both, so every synthetic one does too -- `simulate_fid`
     returns the raw time-domain FID `xr.DataArray`, which we convert both ways from a single
@@ -158,8 +158,7 @@ def _write_mrs_mat(
         seed=seed,
         intensities=intensities,
     )
-    fid = np.array(fid_da.values, dtype=complex)  # a copy: the chop below must not leak back
-    fid_clean = fid.copy()
+    fid_clean = np.array(fid_da.values, dtype=complex)
     spec = np.asarray(xmris.to_spectrum(fid_da).values, dtype=complex)
     _write_mat(
         path,
@@ -171,17 +170,11 @@ def _write_mrs_mat(
         centre_freq_x1e7=_CENTRE_FREQ_X1E7,
         **header_kwargs,
     )
-    # In mrs data the fids are chopped. IE every other fid is multiplied by -1
-    # Fake this too
-    fid[1::2, :] *= -1
-    # And the data is complex conjugated
-    fid = np.conjugate(fid)
-
-    _write_raw_fids_h5(path.parent, series_id, fid)
-    # The same FIDs once more as NIfTI-MRS, from the un-chopped simulation (`fid_clean`), not the
-    # chopped GE-raw array above: a converter removes the chop before writing.
+    # The raw FIDs as the converter writes them: NIfTI-MRS under the name `load_raw_fids` looks
+    # for, from the un-chopped simulation (`fid_clean`).
+    _touch_archive(path.parent, series_id)
     _write_nifti_mrs(
-        path.parent / f"Series{series_id}_fids.nii.gz",
+        path.parent / f"Series{series_id}_raw_fids.nii.gz",
         fid_clean,
         dim_tags=("DIM_DYN",),
     )
@@ -273,16 +266,10 @@ def _write_nifti_mrs(
     nib.save(img, path)
 
 
-def _write_raw_fids_h5(series_folder: Path, series_id: int, fids: np.ndarray) -> None:
-    """A dummy `ScanArchive*.h5` (only its existence matters) plus a pre-cached `fids` dataset.
-
-    `load_raw_fids` reads the cache directly when present and never opens the archive -- see the
-    diary entry.
-    """
+def _touch_archive(series_folder: Path, series_id: int) -> None:
+    """A dummy `ScanArchive*.h5` (only its existence matters; nothing opens it)."""
     series_folder.mkdir(parents=True, exist_ok=True)
     (series_folder / f"ScanArchive_{series_id}.h5").touch()
-    with h5py.File(series_folder / f"Series{series_id}_raw_fids.h5", "w") as hf:
-        hf.create_dataset("fids", data=fids)
 
 
 def _write_raw_fid_files(series_folder: Path, series_id: int, npts: int, ntime: int = 150) -> None:
@@ -290,7 +277,10 @@ def _write_raw_fid_files(series_folder: Path, series_id: int, npts: int, ntime: 
     fids = _rng(series_folder, "fids").standard_normal((npts, ntime)) + 1j * _rng(
         series_folder, "fids-imag"
     ).standard_normal((npts, ntime))
-    _write_raw_fids_h5(series_folder, series_id, fids)
+    _touch_archive(series_folder, series_id)
+    _write_nifti_mrs(
+        series_folder / f"Series{series_id}_raw_fids.nii.gz", fids, dim_tags=("DIM_DYN",)
+    )
 
 
 def _build_brain_mrs_mrsi_exam(root: Path) -> None:
