@@ -76,6 +76,7 @@ dev = [
     "jupyter-server>=2.17.0",   # Required for rendering docs
     "jupytext>=1.19.1",
     "pytest-xdist>=3.8.0",
+    "nifti-mrs>=1.4.1",
 ]
 
 [tool.pytest.ini_options]
