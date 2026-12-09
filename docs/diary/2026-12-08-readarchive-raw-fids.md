@@ -1,69 +1,70 @@
 (diary-readarchive)=
-# Reading a raw FID should not take a MATLAB licence
+# Raw FIDs should arrive as NIfTI-MRS, not through MATLAB
 
-<span style="color: gray; font-size: 0.9em;">Last edited: 2026-12-08</span>
+<span style="color: gray; font-size: 0.9em;">Last edited: 2026-12-09</span>
 
 To get the raw FIDs of one series, MNUtils starts MATLAB, needs a `matlabengine` release that
 matches it, puts two unpublished code trees on its path and loads GE's Orchestra SDK. All of that
-decodes one `ScanArchive*.h5` file. Any link missing, and `series.fids` fails.
+decodes one `ScanArchive*.h5` file, and the result is a GE-specific array that MNUtils then
+un-chops and conjugates itself. A collaborator who only wants to analyse the FIDs needs none of
+this, and nothing in it is vendor-neutral.
 
 :::{important}
-`load_raw_fids` decodes archives with `readarchive`, a privately distributed Rust reader, and the
-MATLAB path is removed rather than kept as a fallback.
+MNUtils loads NIfTI-MRS files and nothing else for raw FIDs: there is no MATLAB path and no
+dependency on the decoder. Conversion happens before MNUtils, with `readarchive` (raw archives)
+and `raw2nii` (reconstructed `.mat`), and the NIfTI-MRS file is what gets shared.
 :::
 
 (diary-readarchive-shape)=
-## What happens on `series.fids`
+## Where the work happens
 
 ```{mermaid}
-flowchart TD
-    A["<span style='font-family:monospace'>series.fids</span>"] --> B{"cached<br><span style='font-family:monospace'>SeriesN_raw_fids.h5</span>?"}
-    B -- "yes" --> C["read the cache"]
-    B -- "no" --> D{"<span style='font-family:monospace'>readarchive</span> installed?"}
-    D -- "yes" --> E["decode the archive,<br>write the cache"]
-    D -- "no" --> F["<span style='font-family:monospace'>ImportError</span>:<br>ask the maintainer for the wheel"]
+flowchart LR
+    A["<span style='font-family:monospace'>ScanArchive*.h5</span>"] -->|"<span style='font-family:monospace'>readarchive</span>"| N["NIfTI-MRS<br>(raw FIDs)"]
+    M["<span style='font-family:monospace'>ScanArchive*.mat</span>"] -->|"<span style='font-family:monospace'>raw2nii</span>"| R["NIfTI-MRS<br>(reconstructed)"]
+    N --> L["MNUtils reader"]
+    R --> L
+    L --> X["<span style='font-family:monospace'>xr.DataArray</span>"]
 ```
 
-The cache keeps its name and layout, so series already decoded through MATLAB load as before,
-with or without the reader.
+The converters live in their own repositories and stay private for now. Un-chopping and
+conjugation move into the converter, because a vendor-neutral file cannot leave them to the
+reader. The reader is one module with no `GESeries` imports, so it can later move to `xmris`
+unchanged; it is built here first so its behaviour is tested against the existing `.mat` path.
 
-`readarchive` is not a declared dependency. A collaborator asks the maintainer for the wheel and
-installs it into their own environment:
-
-```bash
-uv pip install readarchive-<version>-<platform>.whl
-```
-
-Everything else in MNUtils works without it.
-
-| Needed for | Before | After |
+| | Before | After |
 |---|---|---|
-| Decoding a raw archive | MATLAB, `matlabengine`, Orchestra, two MATLAB code trees | the `readarchive` wheel |
+| Decode a raw archive | MATLAB, `matlabengine`, Orchestra | `readarchive`, outside MNUtils |
+| `series.fids` reads | `SeriesN_raw_fids.h5` | NIfTI-MRS |
 | `mnutils.matlab` | public module | removed (breaking) |
-| Reconstructed `ScanArchive*.mat` | required | still required |
 
 :::{warning}
-This does not remove MATLAB from the whole workflow. The reconstructed `.mat` files, which supply
-each series' header and spectra, are still produced by MATLAB outside MNUtils.
+This branch moves only the raw FIDs. A series' header and spectra still come from the reconstructed
+`ScanArchive*.mat`. Replacing that with `raw2nii` output is the same idea applied to the rest of
+`GESeries`, and the long-term aim is to base MNUtils on the NIfTI and NIfTI-MRS standards, not GE.
 :::
 
-:::{dropdown} Why not keep MATLAB as a fallback?
-It would help anyone who has the MATLAB setup but no wheel. It would also keep every dependency
-listed above in the project, with two decoders to keep in agreement.
+:::{dropdown} Why not depend on `readarchive` and keep reading archives?
+The wheel is private and not on any index, so a declared dependency would break `uv lock` for
+everyone without access, and a plain install is removed again by `uv sync`. It would also leave
+MNUtils knowing GE's archive format. A file survives all of that.
 :::
 
-:::{dropdown} Why not declare `readarchive` in `pyproject.toml`?
-The wheel is not on any index. A declared dependency, even an optional one pointing at a local
-path, has to be resolved into `uv.lock`, which would break installation for everyone who does not
-have the file.
+:::{dropdown} Why not put the reader in `xmris` straight away?
+It is the intended home. Building it here first lets it be checked against the `.mat` path with
+MNUtils's synthetic fixtures before anything is published upstream.
 :::
 
 :::{attention} Assumptions to verify
-- The reader returns the same values as MATLAB. It matched the stored MATLAB reference arrays on
-  nine archives; shape and values through `series.fids` itself are not yet checked.
-- Its limits are acceptable: Linux only as currently built; multi-slice data, `nphases > 1` and
-  header revisions other than 30.0 and 26.002 are refused.
+- `readarchive` can write a complete file: it decodes about a dozen header fields today, not the
+  frequency, nucleus, spectral width and chop flag a NIfTI-MRS file needs. Briefs are in both
+  repositories.
+- `raw2nii` and `readarchive` agree on shared header keys for one series. MNUtils reads bandwidth
+  from `rdb_hdr.user0`, `raw2nii` from `rdb_hdr.spectral_width`; the gain fields and inversion time
+  also come from different header fields.
+- The reader's output matches `series.fids` on the synthetic fixtures, with `nifti-mrs` (FSL) as
+  the test oracle.
+- Existing `SeriesN_raw_fids.h5` caches keep working through a small `.h5` fallback for one
+  release.
 - Nobody imports `mnutils.matlab` for their own MATLAB calls.
-- `uv sync` removes packages it does not know about, so the wheel has to be reinstalled after it,
-  unless run with `--inexact`.
 :::
