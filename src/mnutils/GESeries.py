@@ -375,13 +375,9 @@ class RawMRISeries(MRISeries):
 
         Already un-chopped and in the ``xmris`` convention: the converter writes the raw data
         and `read_nifti_mrs` undoes the standard's stored conjugate. A FileNotFoundError names
-        the file to create with ``readarchive`` when it is missing.
+        the file to create when it is missing.
         """
-        fids, _ = data_loaders.load_raw_fids(
-            self.DATA_FOLDER,
-            self.SERIES_ID,
-            legacy_h5_params=lambda: (self.fids_are_chopped, self.dwelltime),
-        )
+        fids, _ = data_loaders.load_raw_fids(self.DATA_FOLDER, self.SERIES_ID)
         return fids.rename({"averages": "id"}) if "averages" in fids.dims else fids
 
     @property

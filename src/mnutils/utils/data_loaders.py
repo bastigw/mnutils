@@ -1,9 +1,7 @@
-import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
-import numpy as np
 import xarray as xr
 from loguru import logger
 
@@ -218,21 +216,13 @@ def _set_nested(target: dict, path: str, value: object) -> None:
     target[leaf] = value
 
 
-def load_raw_fids(
-    DATA_FOLDER: Path | str,
-    series_id: int,
-    *,
-    legacy_h5_params: Callable[[], tuple[bool, float]] | None = None,
-) -> tuple[xr.DataArray, Path]:
+def load_raw_fids(DATA_FOLDER: Path | str, series_id: int) -> tuple[xr.DataArray, Path]:
     """Load the raw FIDs of one series from its ``SeriesN_raw_fids.nii.gz`` NIfTI-MRS file.
 
     The file sits in the series folder next to the exam's other data and is written by a
-    converter (``readarchive``) before MNUtils is involved; see
-    [`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs) for what comes back.
-
-    .. deprecated::
-        A series with only a legacy ``SeriesN_raw_fids.h5`` cache still loads, with a
-        `DeprecationWarning`. That fallback is removed after one release.
+    converter before MNUtils is involved; see
+    [`read_nifti_mrs()`](#mnutils.utils.nifti_mrs.read_nifti_mrs) for what comes back. There is
+    no fallback: a series without the file fails with a message naming it.
 
     Parameters
     ----------
@@ -240,55 +230,25 @@ def load_raw_fids(
         Path to the exam's data folder.
     series_id : int
         Series number to load raw FIDs for.
-    legacy_h5_params : callable, optional
-        Only for the deprecated ``.h5`` fallback: called to get ``(chopped, dwelltime)``, since
-        the cache holds the raw GE array and no header. Without it the fallback is unavailable.
 
     Returns
     -------
     tuple[xr.DataArray, Path]
-        The complex raw FIDs and the path to the file they were read from. The ``.h5`` fallback
-        returns dims ``("averages", "time")`` and no attrs.
+        The complex raw FIDs and the path to the NIfTI-MRS file they were read from.
 
     Raises
     ------
     FileNotFoundError
-        If the series has neither ``SeriesN_raw_fids.nii.gz`` nor a usable legacy ``.h5``.
+        If the series has no ``SeriesN_raw_fids.nii.gz``.
     """
     series_folder = file_helpers.get_exam_folder(DATA_FOLDER) / f"Series{series_id}"
     nii_path = series_folder / f"Series{series_id}_raw_fids.nii.gz"
-    if nii_path.exists():
-        return read_nifti_mrs(nii_path), nii_path
-
-    h5_path = series_folder / f"Series{series_id}_raw_fids.h5"
-    if h5_path.exists() and legacy_h5_params is not None:
-        warnings.warn(
-            f"Loading raw FIDs from the legacy cache {h5_path}. Convert the scan archive to "
-            f"NIfTI-MRS ({nii_path.name}) with readarchive/raw2nii; the .h5 fallback will be "
-            "removed in the next release.",
-            DeprecationWarning,
-            stacklevel=2,
+    if not nii_path.exists():
+        raise FileNotFoundError(
+            f"No raw FIDs for series {series_id}: expected {nii_path}. "
+            "Convert the scan archive to NIfTI-MRS first."
         )
-        chopped, dwelltime = legacy_h5_params()
-        with h5py.File(h5_path, "r") as hf:
-            fids = np.array(hf["fids"])
-        # Legacy semantics, applied only here: the GE raw array is chopped (every other FID
-        # negated) and conjugated. The NIfTI-MRS path needs neither.
-        if chopped:
-            fids[1::2, :] *= -1
-        fids = np.conj(fids)
-        return (
-            xr.DataArray(
-                fids,
-                dims=["averages", "time"],
-                coords={"time": np.arange(fids.shape[1]) * dwelltime},
-            ),
-            h5_path,
-        )
-    raise FileNotFoundError(
-        f"No raw FIDs for series {series_id}: expected {nii_path}. "
-        "Convert the scan archive to NIfTI-MRS with readarchive first."
-    )
+    return read_nifti_mrs(nii_path), nii_path
 
 
 def _loadmat(filename: str | Path, variable_names: Sequence[str] | None = None) -> dict:

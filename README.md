@@ -103,8 +103,8 @@ series. Need a raw `.mat` file's path directly instead of a loaded object?
 `series.fids` reads `SeriesN_raw_fids.nii.gz` from the series folder; it needs no MATLAB and no GE
 SDK. **Breaking change:** `mnutils.matlab` (and `load_raw_fids`'s archive-decoding path) was
 removed. Convert a raw `ScanArchive*.h5` once with `readarchive` (reconstructed `.mat` files with
-`raw2nii`) and keep the NIfTI-MRS file next to the series. A series that only has the old
-`SeriesN_raw_fids.h5` cache still loads, with a `DeprecationWarning`, for one release.
+`raw2nii`) and keep the NIfTI-MRS file next to the series. A series without it fails with a
+`FileNotFoundError`; the old `SeriesN_raw_fids.h5` cache is no longer read.
 
 ## Development
 
