@@ -122,7 +122,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     permissions:
       pages: write # create the Pages deployment
       id-token: write # the OIDC token deploy-pages exchanges for it
@@ -193,8 +193,23 @@ jobs:
         with:
           path: _site
 
+      # deploy-pages can look for the artifact before GitHub lists it, a race
+      # between the step above and this one (actions/deploy-pages#451). Retry in
+      # the same job: rerunning the job uploads a second `github-pages` artifact,
+      # which the action rejects.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      # Lags of about 46 s have been reported upstream.
+      - name: Wait for the artifact listing to catch up
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+
+      - name: Retry the deploy
+        id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Comment the preview link
@@ -205,7 +220,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }} # no checkout here either
           PR: ${{ github.event.number }}
-          SITE: ${{ steps.deployment.outputs.page_url }}
+          SITE: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
