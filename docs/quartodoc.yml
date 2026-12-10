@@ -39,6 +39,7 @@ quartodoc:
       desc: DICOM/NIfTI conversion and image utilities.
       contents:
         - utils.nifti
+        - utils.nifti_mrs
         - utils.partial_volume
         - utils.images
 

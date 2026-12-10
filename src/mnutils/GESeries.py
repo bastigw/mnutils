@@ -378,7 +378,9 @@ class RawMRISeries(MRISeries):
         the file to create when it is missing.
         """
         fids, _ = data_loaders.load_raw_fids(self.DATA_FOLDER, self.SERIES_ID)
-        return fids.rename({"averages": "id"}) if "averages" in fids.dims else fids
+        if "averages" in fids.dims:
+            return fids.rename({"averages": "id"})
+        return fids.expand_dims("id", axis=-2)  # a single FID may carry no DIM_DYN
 
     @property
     def fids_are_chopped(self) -> bool:

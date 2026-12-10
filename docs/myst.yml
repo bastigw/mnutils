@@ -129,6 +129,8 @@ project:
           title: File helpers
         - file: api/utils.nifti.md
           title: NIfTI utilities
+        - file: api/utils.nifti_mrs.md
+          title: NIfTI-MRS reader
         - file: api/utils.partial_volume.md
           title: Partial volume
         - file: api/utils.images.md

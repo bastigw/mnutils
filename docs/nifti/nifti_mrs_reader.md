@@ -198,6 +198,30 @@ assert mrsi.dims == _s8.fids.dims
 np.testing.assert_allclose(mrsi.values, _s8.fids.values, atol=1e-12)
 ```
 
+A file holding a single FID may have no `DIM_DYN` at all. `series.fids` still gives it an
+`averages` dimension, of length 1, so code that averages or selects over it keeps working:
+
+```{code-cell} ipython3
+import shutil
+
+single_data = Path(tempfile.mkdtemp()) / "data"
+shutil.copytree(DATA_FOLDER, single_data)
+one = gen_nifti_mrs(raw[..., 0, 0, 0], 2e-4, 19.612, "2H")
+one.save(single_data / "ExamHeVo18anon" / "Series6" / "Series6_raw_fids.nii.gz")
+
+single = MRSSeries(single_data, 6).fids
+print(single.dims, single.shape)
+```
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# STRICT TESTS: a file without DIM_DYN still has a length-1 averages dim
+assert single.dims == ("averages", "time")
+assert single.shape == (1, 64)
+np.testing.assert_array_equal(single.values[0], raw[0, 0, 0, :, 0, 0, 0])
+```
+
 (nifti-mrs-reader-missing)=
 ## 4. What if the series has no NIfTI-MRS file yet?
 
@@ -232,7 +256,7 @@ assert "Series6_raw_fids.nii.gz" in missing
 ```
 
 (nifti-mrs-reader-fail)=
-## 6. What if the file is incomplete?
+## 5. What if the file is incomplete?
 
 A reader that guesses a spectrometer frequency would put every peak at the wrong ppm without a
 sound. So the two keys the standard requires are checked, and a missing one stops the load:
