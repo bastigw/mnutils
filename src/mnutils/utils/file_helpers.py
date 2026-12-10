@@ -611,7 +611,7 @@ def print_hdf5_tree(hdf5_file: h5py.File | h5py.Group, prefix: str = "") -> str:
 
     Parameters
     ----------
-    hdf5_file : h5py.File or h5py.Group
+    hdf5_file : `h5py.File` or `h5py.Group`
         The HDF5 file object.
     prefix : str, optional
         The line prefix, used for recursive indentation. Defaults to "".
