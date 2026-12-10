@@ -371,17 +371,16 @@ class RawMRISeries(MRISeries):
 
     @cached_property
     def fids(self) -> xr.DataArray:
-        """The raw FIDs, unchopped and conjugated, as a DataArray over id and time."""
+        """The raw FIDs from ``SeriesN_raw_fids.nii.gz`` as a DataArray over id and time.
+
+        Already un-chopped and in the ``xmris`` convention: the converter writes the raw data
+        and `read_nifti_mrs` undoes the standard's stored conjugate. A FileNotFoundError names
+        the file to create when it is missing.
+        """
         fids, _ = data_loaders.load_raw_fids(self.DATA_FOLDER, self.SERIES_ID)
-        fids = fids.copy()
-        if self.fids_are_chopped:
-            fids[1::2, :] *= -1
-        fids = np.conj(fids)
-        return xr.DataArray(
-            fids,
-            dims=["id", "time"],
-            coords={"time": np.arange(fids.shape[1]) * self.dwelltime},
-        )
+        if "averages" in fids.dims:
+            return fids.rename({"averages": "id"})
+        return fids.expand_dims("id", axis=-2)  # a single FID may carry no DIM_DYN
 
     @property
     def fids_are_chopped(self) -> bool:

@@ -38,8 +38,7 @@ pyAMARES — see [Fitting](#fitting-index) once that chapter has content.
 uv add mnutils
 ```
 
-Requires Python 3.12+. Installing the MATLAB Engine for Python separately is required for any
-function that calls into MATLAB — see [MATLAB bridge](#matlab-index).
+Requires Python 3.12+.
 
 (home-next)=
 ## Where to go next
@@ -51,5 +50,4 @@ function that calls into MATLAB — see [MATLAB bridge](#matlab-index).
 | Plot images or spectra | [Plotting](#plotting-index) |
 | Fit a spectrum | [Fitting](#fitting-index) |
 | Convert to NIfTI, run brain extraction | [NIfTI & imaging utilities](#nifti-index) |
-| Call into MATLAB | [MATLAB bridge](#matlab-index) |
 | Contribute a change | [Contribute](#contribute-home) |

@@ -5,7 +5,7 @@ Every hand-authored page in these docs is a MyST notebook — jupytext frontmatt
 — so any of them can run live `code-cell`s with real output and plots. There are two genres, split
 by reader and by where their cells execute:
 
-- **Tutorials** (`docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`, `matlab/`)
+- **Tutorials** (`docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`)
   demonstrate a task step by step, and *are* the test suite once they carry a jupytext kernelspec.
 - **Guides** (`docs/contribute/`) are procedural pages like this one.
 

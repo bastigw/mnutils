@@ -4,15 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+While the project is on 1.x, a minor release may contain breaking changes; these are listed under
+*Changed (breaking)*.
 
 ## [Unreleased]
 
-### Changed
+### Changed (breaking)
 
-- Importing `mnutils.matlab` without `matlabengine` installed now raises an `ImportError` that says
-  the package is needed, that its version must match the local MATLAB install, and points at the
-  README, instead of a bare `No module named 'matlab'`
-  ([#20](https://github.com/bastigw/mnutils/issues/20)).
+- `mnutils.matlab` and the `matlabengine` requirement are removed. `series.fids` and
+  `load_raw_fids` now read `SeriesN_raw_fids.nii.gz` (NIfTI-MRS, via `read_nifti_mrs`) instead of
+  decoding a scan archive; `load_raw_fids` takes no `load_most_recent`/`force_override` and
+  returns an `xr.DataArray`. There is no fallback to the old `SeriesN_raw_fids.h5` cache: a
+  series without the NIfTI-MRS file raises `FileNotFoundError` naming it. Convert raw archives to
+  NIfTI-MRS before loading.
 
 ## [1.3.0] - 2026-11-03
 

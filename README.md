@@ -24,7 +24,7 @@ scanners.
   (`xmris[fitting]`, which wraps pyAMARES).
 
 See the [documentation](https://bastigw.github.io/mnutils/) for the full basics, data model,
-plotting, fitting, NIfTI, and MATLAB-bridge guides.
+plotting, fitting, and NIfTI guides.
 
 ## Installation
 
@@ -46,8 +46,9 @@ To track the development version instead:
 uv add git+https://github.com/bastigw/mnutils.git
 ```
 
-The MATLAB Engine is not an extra: its version has to match your local MATLAB install, so you
-install it yourself (see [MATLAB Engine Dependency](#matlab-engine-dependency) below).
+Raw FIDs are read from NIfTI-MRS files. `mnutils.matlab` and the `matlabengine` requirement were
+removed: convert raw archives to NIfTI-MRS before loading (see
+[Raw FIDs](#raw-fids-and-nifti-mrs) below).
 
 ## Usage
 
@@ -97,22 +98,12 @@ series. Need a raw `.mat` file's path directly instead of a loaded object?
 
 - Python 3.12+
 
-## MATLAB Engine Dependency
+## Raw FIDs and NIfTI-MRS
 
-Reading raw scanner archives goes through MATLAB, so those features need the MATLAB Engine for
-Python; everything else works without it, and the error you get when it is missing points back to
-this section. The version of the MATLAB Engine you require depends on your local MATLAB version.
-Ensure you install the correct version that matches your MATLAB installation.
-
-You can find the appropriate MATLAB Engine version for your setup here: [MATLAB Engine for
-Python](https://pypi.org/project/matlabengine/#history).
-
-To install the MATLAB Engine in your project, use the following command, replacing `<version>`
-with the correct version for your MATLAB:
-
-```bash
-uv add "matlabengine==<version>"
-```
+`series.fids` reads `SeriesN_raw_fids.nii.gz` from the series folder; it needs no MATLAB and no GE
+SDK. **Breaking change:** `mnutils.matlab` (and `load_raw_fids`'s archive-decoding path) was
+removed. Convert a raw `ScanArchive*.h5` to NIfTI-MRS once, with a converter of your choice, and keep the
+file next to the series. A series without it fails with a `FileNotFoundError`; the old `SeriesN_raw_fids.h5` cache is no longer read.
 
 ## Development
 

@@ -39,7 +39,6 @@ GENRES = {
     "plotting": "tutorial",
     "fitting": "tutorial",
     "nifti": "tutorial",
-    "matlab": "tutorial",
     "concepts": "explainer",
     "contribute": "guide",
     "diary": "diary",

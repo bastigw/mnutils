@@ -145,7 +145,7 @@ def _write_mrs_mat(
     fov_mm: float = 240.0,
     **header_kwargs,
 ) -> None:
-    """Write the `.mat` spectrum and, from the same simulated peaks, the raw FID `.h5` cache.
+    """Write the `.mat` spectrum and, from the same simulated peaks, the raw-FID NIfTI-MRS file.
 
     Every real MRS acquisition has both, so every synthetic one does too -- `simulate_fid`
     returns the raw time-domain FID `xr.DataArray`, which we convert both ways from a single
@@ -158,7 +158,7 @@ def _write_mrs_mat(
         seed=seed,
         intensities=intensities,
     )
-    fid = np.asarray(fid_da.values, dtype=complex)
+    fid_clean = np.array(fid_da.values, dtype=complex)
     spec = np.asarray(xmris.to_spectrum(fid_da).values, dtype=complex)
     _write_mat(
         path,
@@ -170,13 +170,14 @@ def _write_mrs_mat(
         centre_freq_x1e7=_CENTRE_FREQ_X1E7,
         **header_kwargs,
     )
-    # In mrs data the fids are chopped. IE every other fid is multiplied by -1
-    # Fake this too
-    fid[1::2, :] *= -1
-    # And the data is complex conjugated
-    fid = np.conjugate(fid)
-
-    _write_raw_fids_h5(path.parent, series_id, fid)
+    # The raw FIDs as the converter writes them: NIfTI-MRS under the name `load_raw_fids` looks
+    # for, from the un-chopped simulation (`fid_clean`).
+    _touch_archive(path.parent, series_id)
+    _write_nifti_mrs(
+        path.parent / f"Series{series_id}_raw_fids.nii.gz",
+        fid_clean,
+        dim_tags=("DIM_DYN",),
+    )
 
 
 def _write_mrsi_mat(
@@ -187,6 +188,8 @@ def _write_mrsi_mat(
     fov_mm: float,
     seed: int,
     intensity_map: np.ndarray | None = None,
+    nifti_mrs_path: Path | None = None,
+    nifti_mrs_affine: np.ndarray | None = None,
     **header_kwargs,
 ) -> np.ndarray:
     if intensity_map is None:
@@ -210,19 +213,63 @@ def _write_mrsi_mat(
         centre_freq_x1e7=_CENTRE_FREQ_X1E7,
         **header_kwargs,
     )
+    if nifti_mrs_path is not None:
+        # An MRSI .mat has spectra only, so the FIDs are their inverse FFT -- the same relation
+        # `MRSISeries.fids` uses -- written as `(time, i, j, k)` NIfTI-MRS.
+        fid = np.fft.ifft(np.fft.ifftshift(spec, axes=0), axis=0, norm="ortho")
+        _write_nifti_mrs(nifti_mrs_path, fid, affine=nifti_mrs_affine)
     return spec
 
 
-def _write_raw_fids_h5(series_folder: Path, series_id: int, fids: np.ndarray) -> None:
-    """A dummy `ScanArchive*.h5` (only its existence matters) plus a pre-cached `fids` dataset.
+def _write_nifti_mrs(
+    path: Path,
+    fid: np.ndarray,
+    *,
+    dim_tags: tuple[str, ...] = (),
+    affine: np.ndarray | None = None,
+    echo_time_s: float = 0.03,
+) -> None:
+    """Write FIDs the way a converter would: a standard NIfTI-MRS file, built with nibabel only.
 
-    `load_raw_fids` reads the cache directly when present and never opens the archive -- see the
-    diary entry.
+    `fid` is in the xmris convention (what `series.fids` returns) with shape `(*tags, time)` for
+    single-voxel data or `(time, i, j, k, *tags)` for spectroscopic imaging, so single-voxel
+    FIDs are already un-chopped. The standard stores the complex conjugate of that convention,
+    so the conjugate is what lands on disk. Kept here, test-only: MNUtils only ever *reads*
+    NIfTI-MRS.
     """
+    fid = np.asarray(fid, dtype=np.complex128)
+    if fid.ndim == len(dim_tags) + 1:  # single voxel: (*tags, time) -> (1, 1, 1, time, *tags)
+        fid = np.moveaxis(fid, -1, 0)[None, None, None]
+    else:  # imaging: (time, i, j, k, *tags) -> (i, j, k, time, *tags)
+        fid = np.moveaxis(fid, 0, 3)
+    affine = np.diag([10.0, 10.0, 10.0, 1.0]) if affine is None else np.asarray(affine)
+
+    img = nib.Nifti2Image(np.conjugate(fid), affine)
+    hdr = img.header
+    hdr.set_qform(affine)
+    hdr.set_sform(affine)
+    hdr["pixdim"][4] = 1.0 / _BANDWIDTH_HZ
+    hdr["intent_name"] = b"mrs_v0_11"
+    hdr.set_xyzt_units(xyz="mm", t="sec")
+    meta: dict = {
+        "SpectrometerFrequency": [_CENTRE_FREQ_MHZ],
+        "ResonantNucleus": ["2H"],
+        "SpectralWidth": _BANDWIDTH_HZ,
+        "SpecFreqChemShift": _CARRIER_PPM,
+        "EchoTime": echo_time_s,
+        "ConversionMethod": "mnutils.testing.synthetic",
+    }
+    for axis, tag in enumerate(dim_tags):
+        meta[f"dim_{axis + 5}"] = tag
+    hdr.extensions.append(nib.nifti1.Nifti1Extension(44, json.dumps(meta).encode("utf-8")))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    nib.save(img, path)
+
+
+def _touch_archive(series_folder: Path, series_id: int) -> None:
+    """A dummy `ScanArchive*.h5` (only its existence matters; nothing opens it)."""
     series_folder.mkdir(parents=True, exist_ok=True)
     (series_folder / f"ScanArchive_{series_id}.h5").touch()
-    with h5py.File(series_folder / f"Series{series_id}_raw_fids.h5", "w") as hf:
-        hf.create_dataset("fids", data=fids)
 
 
 def _write_raw_fid_files(series_folder: Path, series_id: int, npts: int, ntime: int = 150) -> None:
@@ -230,7 +277,10 @@ def _write_raw_fid_files(series_folder: Path, series_id: int, npts: int, ntime: 
     fids = _rng(series_folder, "fids").standard_normal((npts, ntime)) + 1j * _rng(
         series_folder, "fids-imag"
     ).standard_normal((npts, ntime))
-    _write_raw_fids_h5(series_folder, series_id, fids)
+    _touch_archive(series_folder, series_id)
+    _write_nifti_mrs(
+        series_folder / f"Series{series_id}_raw_fids.nii.gz", fids, dim_tags=("DIM_DYN",)
+    )
 
 
 def _build_brain_mrs_mrsi_exam(root: Path) -> None:
@@ -299,6 +349,8 @@ def _build_brain_mrs_mrsi_exam(root: Path) -> None:
         protocol="MRSI_pseudo",
         description="MRSI 3D 2 NEX",
         exam_number=1801,
+        nifti_mrs_path=exam / "Series8" / "Series8_fids.nii.gz",
+        nifti_mrs_affine=own_affine,
     )
     # Series 8's own NIfTI (create_MRSI_nii/create_MRSI_affine's seed) is the scanner's own
     # pseudo image: the native-grid pseudo image -- same algorithm as the .mat's `bb` -- zero-fill

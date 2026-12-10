@@ -12,9 +12,6 @@ Package-wide defaults live in `mnutils.rcParams`, which works like
 matplotlib's::
 
     mnutils.rcParams["image.cmap"] = "viridis"
-
-`mnutils.matlab` is deliberately *not* imported here: it needs the optional
-`matlabengine` dependency, so import it explicitly when you need it.
 """
 
 from importlib.metadata import PackageNotFoundError, version

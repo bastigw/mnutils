@@ -83,10 +83,9 @@ rather than auto-applying `ruff format .`.
 
 ## Gotchas
 
-- **MATLAB Engine version must match the local MATLAB install.** There is no way to pin one
-  version project-wide across contributors' machines, so `matlabengine` is deliberately not in
-  `pyproject.toml` or `uv.lock` — install the release that matches your MATLAB version yourself
-  (see README).
+- **Raw FIDs are NIfTI-MRS only.** `series.fids` reads `SeriesN_raw_fids.nii.gz`; there is no
+  MATLAB or archive-decoding path (`mnutils.matlab` was removed). Converting a scan archive to NIfTI-MRS
+  happens before MNUtils is involved.
 - **`xmris[fitting]` pulls in pyAMARES.** MNUtils never reimplements fitting logic — the series
   classes call `xmris`'s `fit_amares` directly (there is no `mnutils.fitting` module); push
   algorithmic changes upstream to `xmris`.

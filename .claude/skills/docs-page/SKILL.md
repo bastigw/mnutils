@@ -24,7 +24,7 @@ covers that one action, not the next one.
 
 | | **Tutorial** | **Guide** |
 |---|---|---|
-| Lives in | `docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/`, `matlab/` | `docs/contribute/` |
+| Lives in | `docs/basics/`, `data-model/`, `plotting/`, `fitting/`, `nifti/` | `docs/contribute/` |
 | Reader wants | to *do* the task | to contribute |
 | Shape | demonstrate → assert, step by step | numbered steps + commands |
 | `uv run pytest` (nbmake) | ✅ | ❌ |

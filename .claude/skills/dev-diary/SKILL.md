@@ -70,7 +70,7 @@ story. If one does, the proposal becomes **update that entry** — rewritten gro
 instead of writing a sibling.
 
 The ask is one question, two options: **write an entry / skip** (or **update `<entry>` / skip**).
-Name the concrete trigger in the question ("switches MATLAB engine invocation to a subprocess
+Name the concrete trigger in the question ("switches the .mat reader to a subprocess
 pool — a new concurrency model"), never ask abstractly. If the user skips, drop it — do not re-ask
 later in the same change.
 
