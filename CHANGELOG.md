@@ -11,6 +11,11 @@ While the project is on 1.x, a minor release may contain breaking changes; these
 
 ### Changed (breaking)
 
+- `read_nifti_mrs` and `MRSISeries` now store `attrs["affine"]` as 16 row-major values so real
+  FIDs and spectra can be saved to netCDF. Use `np.asarray(array.attrs["affine"]).reshape(4, 4)`
+  to recover the matrix. `MRSISeries` stores `attrs["orientation"]` as a string such as `"LPS"`.
+  Use `tuple(array.attrs["orientation"])` to recover the axis codes
+  ([#97](https://github.com/bastigw/mnutils/issues/97)).
 - `mnutils.matlab` and the `matlabengine` requirement are removed. `series.fids` and
   `load_raw_fids` now read `SeriesN_raw_fids.nii.gz` (NIfTI-MRS, via `read_nifti_mrs`) instead of
   decoding a scan archive; `load_raw_fids` takes no `load_most_recent`/`force_override` and

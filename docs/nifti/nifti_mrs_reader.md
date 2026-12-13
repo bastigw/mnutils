@@ -38,6 +38,7 @@ logger.remove()
 ```
 
 ```{code-cell} ipython3
+import nibabel as nib
 import numpy as np
 from nifti_mrs.nifti_mrs import NIFTI_MRS
 
@@ -180,11 +181,15 @@ np.testing.assert_array_equal(da.values, np.moveaxis(raw[0, 0, 0], 0, -1))
 np.testing.assert_array_equal(da.values, np.moveaxis(multi[:][0, 0, 0], 0, -1))
 ```
 
-An imaging file (series 8's grid) keeps its spatial axes and carries the file's affine:
+An imaging file (series 8's grid) keeps its spatial axes and carries the file's affine.
+The reader and `MRSISeries` store the 16 values in row-major order so the attribute fits in
+netCDF. Reshape it to get the original matrix back.
 
 ```{code-cell} ipython3
-mrsi = read_nifti_mrs(DATA_FOLDER / "ExamHeVo18anon" / "Series8" / "Series8_fids.nii.gz")
-print(mrsi.dims, mrsi.shape, np.round(mrsi.attrs["affine"][0], 2))
+mrsi_path = DATA_FOLDER / "ExamHeVo18anon" / "Series8" / "Series8_fids.nii.gz"
+mrsi = read_nifti_mrs(mrsi_path)
+affine = np.asarray(mrsi.attrs["affine"]).reshape(4, 4)
+print(mrsi.dims, mrsi.shape, np.round(affine[0], 2))
 ```
 
 ```{code-cell} ipython3
@@ -196,6 +201,29 @@ from mnutils.GESeries import MRSISeries
 _s8 = MRSISeries(DATA_FOLDER, 8)
 assert mrsi.dims == _s8.fids.dims
 np.testing.assert_allclose(mrsi.values, _s8.fids.values, atol=1e-12)
+```
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# STRICT TESTS: real FIDs and spectra keep their data, coordinates and geometry through netCDF.
+import xarray as xr
+
+def _round_trip(array):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "series.nc"
+        array.real.to_netcdf(path, engine="scipy")
+        restored = xr.load_dataarray(path, engine="scipy")
+    xr.testing.assert_identical(restored, array.real)
+    return restored.attrs
+
+np.testing.assert_array_equal(_round_trip(series.fids)["affine"], nib.load(nii_path).affine.ravel())
+_round_trip(series.spec)  # The single-voxel .mat spectrum has no affine.
+np.testing.assert_array_equal(_round_trip(mrsi)["affine"], nib.load(mrsi_path).affine.ravel())
+for array in (_s8.spec, _s8.fids):
+    attrs = _round_trip(array)
+    np.testing.assert_array_equal(attrs["affine"], _s8.RAW_exp.affine.ravel())
+    assert tuple(attrs["orientation"]) == _s8.RAW_exp.orientation
 ```
 
 A file holding a single FID may have no `DIM_DYN` at all. `series.fids` still gives it an
@@ -263,8 +291,6 @@ sound. So the two keys the standard requires are checked, and a missing one stop
 
 ```{code-cell} ipython3
 import json
-
-import nibabel as nib
 
 img = nib.load(nii_path)
 meta = json.loads(bytes(img.header.extensions[0].get_content()))

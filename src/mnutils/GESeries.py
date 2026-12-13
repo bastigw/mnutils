@@ -718,11 +718,11 @@ class MRSISeries(RawMRISeries):
             self.npts: int = self.spec.shape[0]
             self.ppm: xr.DataArray = self.spec.coords["chemical_shift"]
             self.RAW_exp: NiiBase = self.create_MRSI_nii()
-            # Update attributes of spec
+            # netCDF needs a flat affine and a single string for the orientation codes.
             self.spec.attrs.update(
                 {
-                    "affine": self.RAW_exp.affine.tolist(),
-                    "orientation": self.RAW_exp.orientation,
+                    "affine": self.RAW_exp.affine.ravel().tolist(),
+                    "orientation": "".join(self.RAW_exp.orientation),
                 }
             )
 

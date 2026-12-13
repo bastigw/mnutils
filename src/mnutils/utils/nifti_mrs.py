@@ -111,8 +111,8 @@ def read_nifti_mrs(path: str | Path, *, carrier_ppm: float | None = None) -> xr.
 
         ``attrs``: ``reference_frequency`` (MHz), ``carrier_ppm``, ``spectral_width`` (Hz),
         ``dwell_time`` (s), ``nucleus``, ``field_strength`` (T, ``nan`` for an unlisted nucleus),
-        ``units`` (``"a.u."``), ``affine`` (4x4 NIfTI affine as nested lists), and ``deadtime``
-        (s) when the file has ``EchoTime``.
+        ``units`` (``"a.u."``), ``affine`` (16 values in row-major order), and ``deadtime`` (s)
+        when the file has ``EchoTime``.
 
     Raises
     ------
@@ -164,7 +164,7 @@ def read_nifti_mrs(path: str | Path, *, carrier_ppm: float | None = None) -> xr.
         "nucleus": nucleus,
         "field_strength": freq / gyro if gyro else float("nan"),
         "units": "a.u.",
-        "affine": np.asarray(img.affine).tolist(),
+        "affine": np.asarray(img.affine).ravel().tolist(),
     }
     if "EchoTime" in hdr:
         attrs["deadtime"] = float(_first(hdr["EchoTime"]))
